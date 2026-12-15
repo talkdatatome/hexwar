@@ -1,0 +1,238 @@
+{
+  "_about": "The Drive on Metz (Dunnigan; rules revamp by C. H. Christensen) as a hexwar content pack. Keys starting with '_' are comments and are ignored by the loader.",
+  "id": "drive_on_metz",
+  "name": "The Drive on Metz",
+  "turns": 7,
+  "stacking_limit": 1,
+  "sequence": [
+    {"faction": "US", "phase": "move"},
+    {"faction": "US", "phase": "combat"},
+    {"faction": "DE", "phase": "move"},
+    {"faction": "DE", "phase": "combat"}
+  ],
+  "options": {
+    "division_command": false,
+    "tactical_withdrawal": false,
+    "us_airborne": false
+  },
+  "factions": {
+    "_note": "advance_axis = node attribute and sign that point toward the enemy's side. Used by 'not_toward_enemy_edge'. The rulebook's East/West wording here is reversed (same slip as the 'east (left)' typo); intent is 'not toward the enemy'.",
+    "US": {"advance_axis": ["col", 1]},
+    "DE": {"advance_axis": ["col", -1]}
+  },
+
+  "terrain": {
+    "clear": {"move_cost": 2},
+    "rough": {"move_cost": 3},
+    "woods": {"move_cost": 4}
+  },
+
+  "movement_modes": {
+    "foot": {
+      "_note": "First matching rule wins. Towns/fortifications have no MF effect (they are features, not terrain).",
+      "layers": ["adjacency", "road", "entry", "exit"],
+      "cost": [
+        {"when": ["edge_has", "road"], "cost": 1},
+        {"when": ["target_kind", "sink"], "cost": "source_terrain"},
+        {"when": ["edge_has", "river"], "cost": "all_remaining", "first_step_only": true},
+        {"when": "always", "cost": "target_terrain"}
+      ],
+      "zoc_enter": "stop"
+    },
+    "airdrop": {
+      "kind": "drop",
+      "option": "us_airborne",
+      "from_sources": ["US_AIR"],
+      "target": ["target_has", "clear"],
+      "zoc_enter": "ignore"
+    }
+  },
+
+  "unit_types": {
+    "infantry": {"modes": ["foot"]},
+    "airborne": {"modes": ["foot", "airdrop"], "tags": ["infantry"]},
+    "armoured_infantry": {"modes": ["foot"], "tags": ["armoured"], "_note": "German panzer-grenadier"},
+    "armoured": {"modes": ["foot"], "tags": ["armoured"]}
+  },
+
+  "zoc": {
+    "exerted_by": "always",
+    "blocked_by": null,
+    "_note": "ZOC reaches all six neighbours, across rivers and into towns/fortifications.",
+    "exceptions": [
+      {
+        "_note": "Optional rule 2.2 tactical withdrawal",
+        "option": "tactical_withdrawal",
+        "who": ["unit_tag", "armoured"],
+        "extra_cost": 4,
+        "constraints": ["not_into_zoc", "not_toward_enemy_edge", ["not_across", "river"]]
+      }
+    ]
+  },
+
+  "combat": {
+    "differential": {"kind": "diff", "min": -1, "max": 10},
+    "columns": [
+      {"label": "<=-1", "max": -1},
+      {"label": "0", "min": 0, "max": 0},
+      {"label": "+1", "min": 1, "max": 1},
+      {"label": "+2,+3", "min": 2, "max": 3},
+      {"label": "+4,+5", "min": 4, "max": 5},
+      {"label": "+6,+7", "min": 6, "max": 7},
+      {"label": "+8,+9", "min": 8, "max": 9},
+      {"label": ">=10", "min": 10}
+    ],
+    "table": {
+      "1": ["-",  "D1", "D1", "D1", "D2", "D2", "D2", "D2"],
+      "2": ["-",  "-",  "D1", "D1", "D1", "D2", "D2", "D2"],
+      "3": ["A1", "-",  "-",  "D1", "D1", "D1", "D2", "D2"],
+      "4": ["A1", "A1", "A1", "-",  "D1", "D1", "D1", "D2"],
+      "5": ["A1", "A1", "A1", "A1", "-",  "D1", "D1", "D1"],
+      "6": ["A1", "A1", "A1", "A1", "A1", "-",  "D1", "D1"]
+    },
+    "shifts": [
+      {"stage": "left", "when": ["defender_has", "woods"], "value": 2},
+      {"stage": "left", "when": ["defender_has", "rough"], "value": 1},
+      {"stage": "left", "when": ["defender_has", "town"], "value": 2},
+      {"stage": "left", "when": ["defender_has", "fortified"], "value": 3},
+      {"stage": "left", "when": ["all_attackers_across", "river"], "value": 3},
+      {"stage": "right", "when": ["same_parent_at_least", 2], "value": 1, "option": "division_command"}
+    ],
+    "combine": {
+      "left": {"mode": "max"},
+      "right": {"mode": "sum", "cap": 1}
+    },
+    "results": {
+      "-":  [],
+      "_results_note": "Only attackers advance after combat (on D1/D2, one unit). Defenders never advance, so A1 has no advance effect.",
+      "A1": [["retreat", "attacker", 1]],
+      "D1": [["retreat", "defender", 1], ["advance", "attacker", "follow_retreat"]],
+      "D2": [["retreat", "defender", 2], ["advance", "attacker", "follow_retreat"]]
+    }
+  },
+
+  "retreat": {
+    "_note": "Each step must take the unit strictly farther from its starting hex and never closer to any opposing unit in the combat. This matches the rulebook's Fig. 9 example; a stricter 'farther from every attacker' rule does not.",
+    "away": ["origin_strict", "opponents_nondecreasing"],
+    "forbid": ["occupied", "into_zoc", ["across", "river"]]
+  },
+
+  "scoring": [
+    {"faction": "US", "kind": "streak", "region": "east_of_moselle", "turns": 3, "points": 5,
+     "_note": "Checked at end of each full turn; latches once reached."},
+    {"faction": "US", "kind": "exit", "sinks": ["E"], "points": 5},
+    {"faction": "US", "kind": "control_at_end", "objective": "Thionville", "points": 10,
+     "_note": "Score chart says 10, rules text says 5. Using 10 per designer decision."},
+    {"faction": "US", "kind": "control_at_end", "objective": "Metz", "points": 20},
+    {"faction": "DE", "kind": "exit", "sinks": ["W"], "points": 10},
+    {"faction": "DE", "kind": "exit", "sinks": ["E", "S"], "who": ["unit_type", "armoured_infantry"],
+     "points": ["sub", 8, "turn"]}
+  ],
+  "victory": {
+    "levels": [
+      {"min": 15, "label": "Decisive"},
+      {"min": 10, "label": "Substantial"},
+      {"min": 5, "label": "Marginal"},
+      {"min": 1, "label": "Insignificant"}
+    ],
+    "draw_label": "Draw"
+  },
+
+  "render": {
+    "_note": "Presentation only: colours/glyphs for the SVG viewer and text render. Engine ignores this.",
+    "hex_size": 34,
+    "terrain": {
+      "clear": {"fill": "#ece6c8", "glyph": "."},
+      "rough": {"fill": "#cdb88d", "glyph": "^"},
+      "woods": {"fill": "#9dbb84", "glyph": "%"},
+      "water": {"fill": "#a9cbe8", "glyph": "~"}
+    },
+    "features": {
+      "town": {"glyph": "#", "svg": "town"},
+      "fortified": {"glyph": "F", "svg": "fort"}
+    },
+    "edges": {
+      "river": {"stroke": "#2f6fd0", "width": 5},
+      "road": {"stroke": "#8b5a2b", "width": 3},
+      "rail": {"stroke": "#333333", "width": 2.5, "dash": "6 3"}
+    },
+    "factions": {
+      "US": {"fill": "#a9c47f", "ink": "#1f2b12", "accent": "#4d7a1f", "short": "U"},
+      "DE": {"fill": "#aab4c0", "ink": "#14181d", "accent": "#46586b", "short": "G"}
+    },
+    "unit_symbols": {
+      "infantry": "infantry", "airborne": "airborne",
+      "armoured_infantry": "mech", "armoured": "armour"
+    },
+    "regions": {"east_of_moselle": {"stroke": "#2f6fd0"}}
+  },
+
+  "units": [
+    {"id": "357/90", "faction": "US", "type": "infantry", "parent": "90", "echelon": "regt", "cf": 4, "mf": 4, "setup": {"box": "US_N"}},
+    {"id": "358/90", "faction": "US", "type": "infantry", "parent": "90", "echelon": "regt", "cf": 4, "mf": 4, "setup": {"box": "US_N"}},
+    {"id": "2/5", "faction": "US", "type": "infantry", "parent": "5", "echelon": "regt", "cf": 5, "mf": 4, "setup": {"box": "US_C"}},
+    {"id": "10/5", "faction": "US", "type": "infantry", "parent": "5", "echelon": "regt", "cf": 5, "mf": 4, "setup": {"box": "US_S"}},
+    {"id": "11/5", "faction": "US", "type": "infantry", "parent": "5", "echelon": "regt", "cf": 5, "mf": 4, "setup": {"box": "US_S"}},
+    {"id": "CCA/7", "faction": "US", "type": "armoured", "parent": "7", "echelon": "bde", "cf": 7, "mf": 10, "setup": {"box": "US_C"}},
+    {"id": "CCB/7", "faction": "US", "type": "armoured", "parent": "7", "echelon": "bde", "cf": 7, "mf": 10, "setup": {"box": "US_S"}},
+    {"id": "CCR/7", "faction": "US", "type": "armoured", "parent": "7", "echelon": "bde", "cf": 5, "mf": 10, "setup": {"box": "US_S"}},
+    {"id": "502/101", "faction": "US", "type": "airborne", "parent": "101", "echelon": "regt", "cf": 3, "mf": 4, "setup": {"box": "US_AIR", "option": "us_airborne"}},
+
+    {"id": "1125/559", "faction": "DE", "type": "infantry", "parent": "559", "echelon": "regt", "cf": 1, "mf": 4, "setup": {"hex": "0502"}},
+    {"id": "1126/559", "faction": "DE", "type": "infantry", "parent": "559", "echelon": "regt", "cf": 1, "mf": 4, "setup": {"hex": "0403"}},
+    {"id": "Utrfhr/462", "faction": "DE", "type": "infantry", "parent": "462", "echelon": "regt", "cf": 2, "mf": 4, "setup": {"hex": "0505"}},
+    {"id": "1010/462", "faction": "DE", "type": "infantry", "parent": "462", "echelon": "regt", "cf": 1, "mf": 4, "setup": {"hex": "0507"}},
+    {"id": "Fhnjkr/462", "faction": "DE", "type": "infantry", "parent": "462", "echelon": "regt", "cf": 3, "mf": 4, "setup": {"hex": "0509"}},
+    {"id": "8/3", "faction": "DE", "type": "armoured_infantry", "parent": "3", "echelon": "regt", "cf": 2, "mf": 8, "setup": {"hex": "0609"}},
+    {"id": "29/3", "faction": "DE", "type": "armoured_infantry", "parent": "3", "echelon": "regt", "cf": 2, "mf": 8, "setup": {"hex": "0611"}},
+    {"id": "Metz", "faction": "DE", "type": "infantry", "parent": "Metz", "echelon": "regt", "cf": 1, "mf": 1, "setup": {"hex": "0807"}},
+    {"id": "106/2", "faction": "DE", "type": "armoured", "parent": "2", "echelon": "bde", "cf": 1, "mf": 8, "setup": {"box": "DE_N", "turn": 2}},
+    {"id": "37/17SS", "faction": "DE", "type": "armoured_infantry", "parent": "17SS", "echelon": "regt", "cf": 3, "mf": 8, "setup": {"hex": "0808"}},
+    {"id": "38/17SS", "faction": "DE", "type": "armoured_infantry", "parent": "17SS", "echelon": "regt", "cf": 2, "mf": 8, "setup": {"hex": "0709"}}
+  ],
+
+  "map": {
+    "_status": "PARTIAL. Geometry, objectives and reinforcement boxes are complete. Terrain, roads and rivers include ONLY what the rulebook examples (Figs. 4-9) pin down; every other hex defaults to clear. Needs a hand pass against the printed map. US box entry hexes are approximate except where Fig. 4 shows them.",
+    "grid": {"type": "offset_hex", "parity": "even-q", "cols": [1, 9], "rows": [1, 11]},
+    "default_terrain": "clear",
+    "hexes": {
+      "0408": {"terrain": "woods", "_src": "Fig. 4"},
+      "0501": {"terrain": "rough", "_src": "Fig. 6"},
+      "0507": {"terrain": "woods", "features": ["fortified"], "_src": "Fig. 7"},
+      "0509": {"features": ["fortified"], "_src": "Fig. 7"},
+      "0606": {"terrain": "woods", "features": ["fortified"], "_src": "Fig. 8"},
+      "0701": {"features": ["town"], "_src": "Thionville"},
+      "0807": {"features": ["town", "fortified"], "_src": "Metz"},
+      "0904": {"terrain": "woods", "_src": "Fig. 5"}
+    },
+    "_roads_note": "0309-0409 is inferred: Fig. 4 text sends both 11/5 and CCR to 0408, but Fig. 7 has 11/5 attacking 0509; a road into 0409 gives 11/5 exactly 4 MF (0110,0209,0309,0409) and leaves every other Fig. 4 cost unchanged.",
+    "hexsides": [
+      {"between": ["0608", "0708"], "tags": ["river"], "_src": "Fig. 9"}
+    ],
+    "overlays": {
+      "road": [
+        ["0106", "0206", "0307"],
+        ["0108", "0207", "0307", "0407"],
+        ["0110", "0209", "0309", "0409"],
+        ["0211", "0311", "0410", "0510"]
+      ]
+    },
+    "sources": {
+      "US_N": {"faction": "US", "entries": ["0101", "0102", "0103"]},
+      "US_C": {"faction": "US", "entries": ["0104", "0105", "0106", "0107"], "road_entries": ["0106"]},
+      "US_S": {"faction": "US", "entries": ["0108", "0109", "0110", "0111"], "road_entries": ["0108", "0110"]},
+      "US_AIR": {"faction": "US", "entries": []},
+      "DE_N": {"faction": "DE", "entries": ["0401", "0501", "0601", "0701", "0801", "0901"], "road_entries": ["0401", "0801"]}
+    },
+    "sinks": {
+      "W": {"where": {"col": 1}},
+      "E": {"where": {"col": 9}, "road_exits": ["0905"]},
+      "S": {"where": {"row": 11}},
+      "N": {"where": {"row": 1}}
+    },
+    "regions": {
+      "east_of_moselle": []
+    },
+    "objectives": {"Thionville": "0701", "Metz": "0807"}
+  }
+}
